@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import typing as T
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from enum import Enum
 
 
@@ -59,6 +59,36 @@ class SpectrogramParams:
         POWER_FOR_IMAGE = 11070
         MAX_VALUE = 11080
 
+        # Only present on images from LinearSpectrogramConverter
+        LINEAR = 11090
+
+    @classmethod
+    def for_linear(
+        cls,
+        sample_rate: int = 44100,
+        stereo: bool = False,
+        step_size_ms: int = 10,
+        window_duration_ms: int = 50,
+        padded_duration_ms: T.Optional[int] = None,
+        power_for_image: float = 0.25,
+    ) -> SpectrogramParams:
+        """
+        Parameters for LinearSpectrogramConverter, where the frequency axis follows from the FFT.
+
+        By default there is no padding, since it makes the image taller without adding detail.
+        """
+        params = cls(
+            sample_rate=sample_rate,
+            stereo=stereo,
+            step_size_ms=step_size_ms,
+            window_duration_ms=window_duration_ms,
+            padded_duration_ms=padded_duration_ms or window_duration_ms,
+            min_frequency=0,
+            max_frequency=sample_rate // 2,
+            power_for_image=power_for_image,
+        )
+        return replace(params, num_frequencies=params.n_fft // 2 + 1)
+
     @property
     def n_fft(self) -> int:
         """
@@ -101,6 +131,12 @@ class SpectrogramParams:
         """
         Create a SpectrogramParams object from the EXIF tags of the given image.
         """
+        if exif.get(cls.ExifTags.LINEAR.value):
+            raise ValueError(
+                "This is a linear spectrogram image, which can only be converted together with its "
+                "source file. Use the linear-image-to-audio command."
+            )
+
         # TODO(hayk): Handle missing tags
         return cls(
             sample_rate=exif[cls.ExifTags.SAMPLE_RATE.value],

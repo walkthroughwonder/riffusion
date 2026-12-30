@@ -10,7 +10,11 @@ from PIL import Image
 from riffusion.spectrogram_params import SpectrogramParams
 
 
-def image_from_spectrogram(spectrogram: np.ndarray, power: float = 0.25) -> Image.Image:
+def image_from_spectrogram(
+    spectrogram: np.ndarray,
+    power: float = 0.25,
+    max_value: T.Optional[float] = None,
+) -> Image.Image:
     """
     Compute a spectrogram image from a spectrogram magnitude array.
 
@@ -20,12 +24,14 @@ def image_from_spectrogram(spectrogram: np.ndarray, power: float = 0.25) -> Imag
     Args:
         spectrogram: (channels, frequency, time)
         power: A power curve to apply to the spectrogram to preserve contrast
+        max_value: The magnitude to map to black. Defaults to the max of the spectrogram.
 
     Returns:
         image: (frequency, time, channels)
     """
     # Rescale to 0-1
-    max_value = np.max(spectrogram)
+    if max_value is None:
+        max_value = np.max(spectrogram)
     data = spectrogram / max_value
 
     # Apply the power curve
@@ -108,6 +114,21 @@ def spectrogram_from_image(
     data = data * max_value
 
     return data
+
+
+def flatten_to_rgb(image: Image.Image) -> Image.Image:
+    """
+    Convert an 8-bit image to RGB, treating transparent (erased) areas as white, i.e. silent.
+    """
+    if image.mode not in ("1", "L", "LA", "P", "PA", "RGB", "RGBA"):
+        raise ValueError(f"Unsupported image mode {image.mode}, save it as 8-bit RGB or grayscale")
+
+    if image.mode in ("LA", "PA", "RGBA") or "transparency" in image.info:
+        rgba = image.convert("RGBA")
+        white = Image.new("RGBA", rgba.size, (255, 255, 255, 255))
+        image = Image.alpha_composite(white, rgba)
+
+    return image.convert("RGB")
 
 
 def exif_from_image(pil_image: Image.Image) -> T.Dict[str, T.Any]:

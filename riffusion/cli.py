@@ -9,6 +9,7 @@ import numpy as np
 import pydub
 from PIL import Image
 
+from riffusion.linear_spectrogram_converter import LinearSpectrogramConverter, SpectrogramSource
 from riffusion.spectrogram_image_converter import SpectrogramImageConverter
 from riffusion.spectrogram_params import SpectrogramParams
 from riffusion.util import image_util
@@ -91,6 +92,65 @@ def image_to_audio(*, image: str, audio: str, device: str = "cuda"):
     print(f"Wrote {audio} ({segment.duration_seconds:.2f} seconds)")
 
 
+@argh.arg("--step-size-ms", help="Duration of one pixel in the X axis of the spectrogram image")
+@argh.arg("--window-duration-ms", help="Longer separates pitches better, shorter separates hits")
+@argh.arg("--source", help="Where to save the source file, by default next to the image")
+def audio_to_linear_image(
+    *,
+    audio: str,
+    image: str,
+    source: str = "",
+    step_size_ms: int = 10,
+    window_duration_ms: int = 50,
+    power_for_image: float = 0.25,
+    stereo: bool = False,
+    device: str = "cuda",
+):
+    """
+    Compute a linear spectrogram image for editing, plus a source file to convert it back cleanly.
+    """
+    segment = pydub.AudioSegment.from_file(audio)
+
+    params = SpectrogramParams.for_linear(
+        sample_rate=segment.frame_rate,
+        stereo=stereo,
+        step_size_ms=step_size_ms,
+        window_duration_ms=window_duration_ms,
+        power_for_image=power_for_image,
+    )
+
+    converter = LinearSpectrogramConverter(params=params, device=device)
+    pil_image, spectrogram_source = converter.spectrogram_image_from_audio(segment)
+
+    pil_image.save(image, exif=pil_image.getexif(), format="PNG")
+    print(f"Wrote {image}")
+
+    source_path = Path(source) if source else SpectrogramSource.default_path(image)
+    spectrogram_source.save(source_path)
+    print(f"Wrote {source_path} (contains the original audio, keep it with the image)")
+
+
+@argh.arg("--source", help="Source file for the image, by default next to the image")
+def linear_image_to_audio(*, image: str, audio: str, source: str = "", device: str = "cuda"):
+    """
+    Rebuild an audio clip from a linear spectrogram image, edited or not, and its source file.
+    """
+    source_path = Path(source) if source else SpectrogramSource.default_path(image)
+    if not source_path.exists():
+        raise FileNotFoundError(
+            f"{source_path} not found. Pass --source if the image was renamed or moved."
+        )
+    spectrogram_source = SpectrogramSource.load(source_path)
+
+    converter = LinearSpectrogramConverter(params=spectrogram_source.params, device=device)
+    segment = converter.audio_from_spectrogram_image(Image.open(image), spectrogram_source)
+
+    extension = Path(audio).suffix[1:]
+    segment.export(audio, format=extension)
+
+    print(f"Wrote {audio} ({segment.duration_seconds:.2f} seconds)")
+
+
 def sample_clips(
     *,
     audio: str,
@@ -132,6 +192,8 @@ if __name__ == "__main__":
         [
             audio_to_image,
             image_to_audio,
+            audio_to_linear_image,
+            linear_image_to_audio,
             sample_clips,
             print_exif,
         ]

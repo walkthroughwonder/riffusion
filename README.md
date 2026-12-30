@@ -118,6 +118,27 @@ Execute:
 python -m riffusion.cli image-to-audio --image spectrogram_image.png --audio clip.wav
 ```
 
+### Editing audio as an image
+
+The default images are made for the model: converting one back to audio has to guess the phase, which
+is audible even if the image wasn't changed. To edit a clip in an image editor and get it back
+cleanly, use the linear commands instead:
+```
+python -m riffusion.cli audio-to-linear-image --audio clip.wav --image clip.png
+python -m riffusion.cli linear-image-to-audio --image clip.png --audio edited.wav
+```
+
+The first command also writes `clip.source.npz`, which contains the original audio and is required by
+the second. If you save the edited image under another name, pass `--source clip.source.npz`.
+
+* Darker is louder, and white or erased areas are silent. Rows are evenly spaced from 0 Hz at the
+  bottom to half the sample rate at the top.
+* Pass `--stereo` to keep both channels, as green (left) and blue (right).
+* Don't crop or resize the image, and save it in a lossless format like PNG.
+* Edited areas keep the original phase, so removing or fading sounds works better than painting or
+  pasting new ones.
+* These images don't work with the model, and `image-to-audio` rejects them.
+
 ## Riffusion Playground
 
 Riffusion contains a [streamlit](https://streamlit.io/) app for interactive use and exploration.

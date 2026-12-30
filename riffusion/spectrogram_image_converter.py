@@ -4,7 +4,7 @@ from PIL import Image
 
 from riffusion.spectrogram_converter import SpectrogramConverter
 from riffusion.spectrogram_params import SpectrogramParams
-from riffusion.util import image_util
+from riffusion.util import audio_util, image_util
 
 
 class SpectrogramImageConverter:
@@ -35,17 +35,7 @@ class SpectrogramImageConverter:
         """
         assert int(segment.frame_rate) == self.p.sample_rate, "Sample rate mismatch"
 
-        if self.p.stereo:
-            if segment.channels == 1:
-                print("WARNING: Mono audio but stereo=True, cloning channel")
-                segment = segment.set_channels(2)
-            elif segment.channels > 2:
-                print("WARNING: Multi channel audio, reducing to stereo")
-                segment = segment.set_channels(2)
-        else:
-            if segment.channels > 1:
-                print("WARNING: Stereo audio but stereo=False, setting to mono")
-                segment = segment.set_channels(1)
+        segment = audio_util.match_channels(segment, stereo=self.p.stereo)
 
         spectrogram = self.converter.spectrogram_from_audio(segment)
 
