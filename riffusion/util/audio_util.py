@@ -32,6 +32,25 @@ def audio_from_waveform(
     return pydub.AudioSegment.from_wav(wav_bytes)
 
 
+def match_channels(segment: pydub.AudioSegment, stereo: bool) -> pydub.AudioSegment:
+    """
+    Convert the audio segment to stereo or mono, with a warning if that changes it.
+    """
+    if stereo:
+        if segment.channels == 1:
+            print("WARNING: Mono audio but stereo=True, cloning channel")
+            segment = segment.set_channels(2)
+        elif segment.channels > 2:
+            print("WARNING: Multi channel audio, reducing to stereo")
+            segment = segment.set_channels(2)
+    else:
+        if segment.channels > 1:
+            print("WARNING: Stereo audio but stereo=False, setting to mono")
+            segment = segment.set_channels(1)
+
+    return segment
+
+
 def apply_filters(segment: pydub.AudioSegment, compression: bool = False) -> pydub.AudioSegment:
     """
     Apply post-processing filters to the audio segment to compress it and
